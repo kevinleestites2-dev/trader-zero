@@ -1,0 +1,52 @@
+name: TraderZero — Paper Trading Engine
+
+on:
+  workflow_dispatch:
+    inputs:
+      paper_capital:
+        description: 'Starting paper capital (USD)'
+        required: false
+        default: '1000'
+      cycle_interval:
+        description: 'Seconds between cycles'
+        required: false
+        default: '60'
+
+jobs:
+  trader-zero:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: pip install requests
+
+      - name: Run TraderZero
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          PAPER_CAPITAL: ${{ github.event.inputs.paper_capital }}
+          CYCLE_INTERVAL: ${{ github.event.inputs.cycle_interval }}
+          ROYALTY_RATE: "0.20"
+          MAX_POSITION_PCT: "0.10"
+        run: python trader_zero_main.py
+
+      - name: Self-restart
+        if: always()
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "Cycle complete. Restarting TraderZero..."
+          curl -s -X POST \
+            -H "Authorization: token $GITHUB_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${{ github.repository }}/actions/workflows/trader_zero.yml/dispatches" \
+            -d '{"ref":"main","inputs":{"paper_capital":"${{ github.event.inputs.paper_capital }}","cycle_interval":"${{ github.event.inputs.cycle_interval }}"}}'
