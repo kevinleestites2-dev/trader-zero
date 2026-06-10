@@ -32,6 +32,9 @@ from enum import Enum
 # ── Config (all from env) ─────────────────────────────────────────────────────
 TELEGRAM_TOKEN   = os.environ.get("TELEGRAM_BOT_TOKEN", "")
 TELEGRAM_CHAT    = os.environ.get("TELEGRAM_CHAT_ID", "")
+# ── Fable 5 Signal Advisor (injected 2026-06-10) ──────────────────────────────
+OPENROUTER_KEY   = os.environ.get("OPENROUTER_API_KEY", "")
+OPENROUTER_MODEL = os.environ.get("OPENROUTER_MODEL", "anthropic/claude-fable-5")
 PAPER_CAPITAL    = float(os.environ.get("PAPER_CAPITAL", "1000.0"))
 CYCLE_INTERVAL   = int(os.environ.get("CYCLE_INTERVAL", "60"))       # seconds between cycles
 MAX_POSITION_PCT = float(os.environ.get("MAX_POSITION_PCT", "0.10")) # max 10% per trade
@@ -351,6 +354,40 @@ def fetch_market_data() -> dict:
 
 
 # ══════════════════════════════════════════════════════════════════════════════
+# ── FABLE 5 SIGNAL ADVISOR ───────────────────────────────────────────────────
+def fable5_advise(market_data: dict, regime: str, cycle: int) -> str:
+    """Ask Fable 5 for a signal read on current market state."""
+    if not OPENROUTER_KEY:
+        return "no_key"
+    prompt = (
+        f"You are TraderZero, a self-evolving trading bot. Regime: {regime}. Cycle: {cycle}.
+"
+        f"Market snapshot: {json.dumps(market_data, indent=2)}
+"
+        f"In one word — BUY, SELL, or HOLD — and one sentence of reasoning."
+    )
+    try:
+        payload = json.dumps({
+            "model": OPENROUTER_MODEL,
+            "messages": [{"role": "user", "content": prompt}],
+            "max_tokens": 60
+        }).encode()
+        req = urllib.request.Request(
+            "https://openrouter.ai/api/v1/chat/completions",
+            data=payload,
+            headers={
+                "Authorization": f"Bearer {OPENROUTER_KEY}",
+                "Content-Type": "application/json",
+                "HTTP-Referer": "https://github.com/kevinleestites2-dev",
+                "X-Title": "TraderZero-Pantheon"
+            }, method="POST"
+        )
+        with urllib.request.urlopen(req, timeout=15) as r:
+            result = json.loads(r.read())
+            return result["choices"][0]["message"]["content"].strip()
+    except Exception as e:
+        return f"fable5_err: {e}"
+
 # BRAIN — Strategy Discovery
 # TraderZero invents and names its own strategies from raw market signals.
 # No pre-loaded rules. Pure signal observation.
